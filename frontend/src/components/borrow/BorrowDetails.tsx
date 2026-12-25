@@ -5,6 +5,7 @@ import { CollateralSection } from "./CollateralSection";
 import { CostTable } from "./CostTable";
 import { IncomeChart } from "./IncomeChart";
 import { LoansTable } from "./LoansTable";
+import { NetRatePanel } from "./NetRatePanel";
 import { RepayCard } from "./RepayCard";
 import { RiskPanel } from "./RiskPanel";
 import { SteadyCard } from "./SteadyCard";
@@ -49,6 +50,7 @@ export function BorrowDetails(p: Props) {
     safety: (
       <div className="space-y-6">
         <CollateralSection days={p.days} loan={p.loan} onLoan={p.onLoan} loans={p.loans} />
+        <NetRatePanel />
         <ChangesCard days={p.days} loan={p.loan} loans={p.loans} />
         <RiskPanel loans={p.loans} />
       </div>

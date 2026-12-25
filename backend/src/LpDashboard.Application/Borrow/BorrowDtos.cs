@@ -122,6 +122,22 @@ public sealed record DailyCoverageDto(
     decimal GasUsd,
     decimal NetUsd);
 
+/// <summary>One day of the net Aave rate, in percent per year of the debt. All null when the day could not be worked out.</summary>
+public sealed record NetRatePointDto(DateOnly Date, decimal? LoanPercent, decimal? OffsetPercent, decimal? NetPercent);
+
+/// <summary>
+/// What the Aave loans cost after the supply yield. Average, lowest and highest cover the days shown;
+/// <see cref="NowPercent"/> uses the balances and rates of the last sync. Null without debt.
+/// <see cref="HasHistory"/> says whether any stored day has a rate, also outside the days shown.
+/// </summary>
+public sealed record NetRateHistoryDto(
+    decimal? NowPercent,
+    decimal? AveragePercent,
+    decimal? LowestPercent,
+    decimal? HighestPercent,
+    bool HasHistory,
+    IReadOnlyList<NetRatePointDto> Points);
+
 public sealed record TrendPointDto(DateOnly Date, decimal CollateralUsd, decimal DebtUsd, decimal? Ratio, decimal? LtvPercent);
 
 public sealed record TrendEventDto(DateOnly Date, TrendEventKind Kind, decimal Usd, string Label);

@@ -209,6 +209,68 @@ public sealed class BorrowQueryService(
         public required List<string> HistoryNotes { get; init; }
     }
 
+    /// <summary>The net Aave rate per closed UTC day over the last <paramref name="days"/> days, or since the first stored day when null.</summary>
+    public async Task<NetRateHistoryDto> GetNetRateAsync(IReadOnlyCollection<string> owners, int? days, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        var reserves = await lending.ListReservesAsync(owners, ct);
+        var accounts = await lending.ListAccountsAsync(owners, ct);
+        var stored = await lending.ListDaysAsync(owners, DateOnly.MinValue, ct);
+        if (reserves.Count == 0) return new NetRateHistoryDto(null, null, null, null, false, []);
+
+        var first = stored.Count > 0 ? stored.Min(d => d.Date) : today;
+        var from = days is { } n && today.DayNumber - Math.Max(1, n) > first.DayNumber ? today.AddDays(-Math.Max(1, n)) : first;
+        var priceKeys = reserves.Select(r => r.PriceKey.ToLowerInvariant()).Where(k => k.Length > 0).Distinct().ToList();
+        var book = await LoadPricesAsync(priceKeys, from, today, ct);
+
+        static string Key(Chain chain, string owner, string reserve) => $"{chain}:{owner}:{reserve}".ToLowerInvariant();
+        var priceKeyOf = reserves.ToDictionary(r => Key(r.Chain, r.Owner, r.Reserve), r => r.PriceKey);
+
+        // Every stored day goes in, so a gap just before the window is still seen as one; only the window comes out.
+        var rows = stored.Select(d =>
+        {
+            var key = Key(d.Chain, d.Owner, d.Reserve);
+            var price = priceKeyOf.TryGetValue(key, out var priceKey) ? book.At(priceKey, d.Date) : null;
+            return new NetRateRow(key, d.Date, d.SuppliedTokens, d.BorrowedTokens, d.YieldTokens, d.InterestTokens, price);
+        }).ToList();
+        var history = NetBorrowRateCalculator.Daily(rows, today, day => accounts.All(a => IsKnown(a, day)));
+        var points = history
+            .Where(d => d.Date >= from)
+            .SkipWhile(d => d.Rate is null)
+            .Select(d => new NetRatePointDto(d.Date, d.Rate?.LoanPercent, d.Rate?.OffsetPercent, d.Rate?.NetPercent))
+            .ToList();
+
+        var rates = points.Where(p => p.NetPercent is not null).Select(p => p.NetPercent!.Value).ToList();
+        return new NetRateHistoryDto(
+            NetRateNow(reserves, book, today),
+            rates.Count > 0 ? rates.Average() : null,
+            rates.Count > 0 ? rates.Min() : null,
+            rates.Count > 0 ? rates.Max() : null,
+            history.Count > 0,
+            points);
+    }
+
+    /// <summary>
+    /// Whether the account's stored rows say all there is to know about a day. After <see cref="LendingAccount.HistoryThrough"/> a row
+    /// is only as of some sync during the day, which would show as a false dip. With a history note, balances up to the first
+    /// stored day are unknown; without one, there were none.
+    /// </summary>
+    private static bool IsKnown(LendingAccount account, DateOnly day) =>
+        day <= account.HistoryThrough && (account.HistoryNote is not { Length: > 0 } || day > account.HistoryFrom);
+
+    private static decimal? NetRateNow(IReadOnlyList<LendingReserve> reserves, PriceBook book, DateOnly today)
+    {
+        decimal debt = 0, interest = 0, yield = 0;
+        foreach (var r in reserves.Where(r => r.SuppliedTokens > 0 || r.BorrowedTokens > 0))
+        {
+            if (book.At(r.PriceKey, today) is not { } price) return null;
+            debt += r.BorrowedTokens * price;
+            interest += r.BorrowedTokens * price * r.BorrowAprPercent / 100m / 365m;
+            yield += r.SuppliedTokens * price * r.SupplyAprPercent / 100m / 365m;
+        }
+        return NetBorrowRateCalculator.From(debt, interest, yield)?.NetPercent;
+    }
+
     private async Task<BorrowContext> LoadAsync(IReadOnlyCollection<string> owners, int days, TimeZoneInfo zone, CancellationToken ct)
     {
         days = Math.Clamp(days, 1, MaxDays);

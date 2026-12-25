@@ -20,6 +20,7 @@ import type {
   EntryPlanRequest,
   LoanDto,
   ManualLoanDto,
+  NetRateHistoryDto,
   PositionEarningsDto,
   HealthDto,
   PnlHistoryDto,
@@ -350,6 +351,18 @@ export const useCollateralHistory = (owner: string | null, days: number, loan: s
     queryFn: () =>
       request<CollateralHistoryDto>(
         `/api/borrow/collateral-history${query({ owner, days: String(days), timeZone, loan })}`,
+      ),
+  });
+
+/** Net Aave rate per day; `days` null means since the first stored day. */
+export const useNetRate = (owner: string | null, days: number | null) =>
+  useQuery({
+    queryKey: ["borrow", "net-rate", owner, days],
+    enabled: owner != null,
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      request<NetRateHistoryDto>(
+        `/api/borrow/net-rate${query({ owner, days: days == null ? null : String(days) })}`,
       ),
   });
 

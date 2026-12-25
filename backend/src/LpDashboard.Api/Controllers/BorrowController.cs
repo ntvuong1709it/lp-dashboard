@@ -51,6 +51,16 @@ public sealed class BorrowController(BorrowQueryService queries, ManualLoanServi
         return Ok(await queries.GetCollateralHistoryAsync(owners, days ?? 30, zone, loan, ct));
     }
 
+    /// <summary>Net Aave rate per UTC day; without <paramref name="days"/>, since the first stored day.</summary>
+    [HttpGet("net-rate")]
+    [ProducesResponseType<NetRateHistoryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> NetRate([FromQuery] string? owner, [FromQuery] int? days, CancellationToken ct)
+    {
+        if (!OwnerParam.TryParse(owner, out var owners)) return InvalidOwner();
+        return Ok(await queries.GetNetRateAsync(owners, days, ct));
+    }
+
     [HttpGet("changes")]
     [ProducesResponseType<ChangesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

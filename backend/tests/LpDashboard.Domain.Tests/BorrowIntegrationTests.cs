@@ -137,6 +137,133 @@ public sealed class BorrowIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task NetRate_CombinesInterestAndSupplyYield()
+    {
+        _lending.SetUpTwoDays();
+        await SyncAsync();
+
+        var all = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+
+        // The first stored day has nothing to accrue on and today is still open, which leaves November 6.
+        var point = Assert.Single(all.Points);
+        Assert.Equal(new DateOnly(2026, 11, 6), point.Date);
+        Assert.Equal(36.5m, Math.Round(point.LoanPercent!.Value, 6)); // 10 on 10,000 in a day
+        Assert.Equal(7.3m, Math.Round(point.OffsetPercent!.Value, 6)); // 0.001 WETH at $2,000
+        Assert.Equal(29.2m, Math.Round(point.NetPercent!.Value, 6));
+        Assert.Equal(29.2m, Math.Round(all.AveragePercent!.Value, 6));
+        Assert.Equal(29.2m, Math.Round(all.LowestPercent!.Value, 6));
+        Assert.Equal(29.2m, Math.Round(all.HighestPercent!.Value, 6));
+        // Now: 6% on $10,000 less 1% on $20,000, as a share of the $10,000.
+        Assert.Equal(4m, Math.Round(all.NowPercent!.Value, 6));
+
+        var window = await QueryAsync(q => q.GetNetRateAsync([Owner], 1, default));
+        Assert.Equal(all.Points, window.Points);
+    }
+
+    [Fact]
+    public async Task NetRate_WindowEndsYesterday()
+    {
+        _lending.SetUpTwoDays();
+        _lending.Activity = new LendingActivity(new DateOnly(2026, 11, 4), [Weth, Usdc]);
+        _lending.Days.Add(Day(new DateOnly(2026, 11, 4), Weth, 10, 0, 1m, 1m));
+        _lending.Days.Add(Day(new DateOnly(2026, 11, 4), Usdc, 0, 10_000, 1m, 0.9995m));
+        await SyncAsync();
+
+        var all = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+        var one = await QueryAsync(q => q.GetNetRateAsync([Owner], 1, default));
+
+        Assert.Equal([5, 6], all.Points.Select(p => p.Date.Day));
+        Assert.Equal([6], one.Points.Select(p => p.Date.Day));
+        Assert.Equal(one.Points[0].NetPercent, one.AveragePercent);
+    }
+
+    [Fact]
+    public async Task NetRate_LoanRepaidBeforeTheWindow_StillSaysThereIsHistory()
+    {
+        _lending.SetUpTwoDays();
+        await SyncAsync();
+        await using (var db = NewDb())
+        {
+            // The loan and its collateral were closed long ago: only old rows are left.
+            foreach (var d in await db.LendingDays.ToListAsync()) d.Date = d.Date.AddDays(-200);
+            foreach (var r in await db.LendingReserves.ToListAsync()) (r.SuppliedTokens, r.BorrowedTokens) = (0, 0);
+            await db.SaveChangesAsync();
+        }
+
+        var recent = await QueryAsync(q => q.GetNetRateAsync([Owner], 90, default));
+
+        Assert.Empty(recent.Points);
+        Assert.Null(recent.NowPercent);
+        Assert.True(recent.HasHistory);
+    }
+
+    [Fact]
+    public async Task NetRate_DayTheAppStoppedIn_IsLeftOutUntilASyncClosesIt()
+    {
+        _lending.SetUpTwoDays();
+        await SyncAsync(); // November 7 at noon, so that day's row holds half a day
+        var clock = (FixedClock)_services.GetRequiredService<TimeProvider>();
+        clock.Set(new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc));
+
+        var stopped = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+        Assert.Equal(new DateOnly(2026, 11, 6), stopped.Points[^1].Date);
+
+        _lending.Days.Add(Day(new DateOnly(2026, 11, 7), Usdc, 0, 10_000, 1m, 1.002m));
+        _lending.Days.Add(Day(new DateOnly(2026, 11, 7), Weth, 10, 0, 1.0002m, 1m));
+        await SyncAsync(new DateTime(2026, 11, 8, 12, 0, 0, DateTimeKind.Utc));
+
+        var synced = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+        Assert.Equal(new DateOnly(2026, 11, 7), synced.Points[^1].Date);
+    }
+
+    [Fact]
+    public async Task NetRate_DayWhoseCloseCouldNotBeRead_IsLeftOut()
+    {
+        _lending.SetUpTwoDays();
+        await SyncAsync(); // November 7 at noon, so that day's row holds half a day
+
+        // The next day the account is read, but the close of November 7 is not.
+        _lending.Failed = [new DateOnly(2026, 11, 7)];
+        await SyncAsync(new DateTime(2026, 11, 8, 12, 0, 0, DateTimeKind.Utc));
+
+        var result = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+        Assert.Equal([6], result.Points.Select(p => p.Date.Day));
+    }
+
+    [Theory]
+    [InlineData(5, null, null)] // its history was never read
+    [InlineData(6, 6, "The wallet's first Aave v3 day could not be found")] // what it held before November 6 is unknown
+    public async Task NetRate_DaysOneWalletIsUnknownOn_AreNotShownAsTheCombinedRate(int from, int? through, string? note)
+    {
+        const string other = "0xabc0000000000000000000000000000000000003";
+        _lending.SetUpTwoDays();
+        await SyncAsync();
+        await using (var db = NewDb())
+        {
+            db.LendingAccounts.Add(new LpDashboard.Domain.Entities.LendingAccount
+            {
+                Chain = Chain.Base, Owner = other, TotalDebtUsd = 5_000, UpdatedAt = Now, HistoryNote = note,
+                HistoryFrom = new DateOnly(2026, 11, from), HistoryThrough = through is { } t ? new DateOnly(2026, 11, t) : null
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Single((await QueryAsync(q => q.GetNetRateAsync([Owner], null, default))).Points);
+        Assert.Empty((await QueryAsync(q => q.GetNetRateAsync([Owner, other], null, default))).Points);
+    }
+
+    [Fact]
+    public async Task NetRate_WithoutAave_IsEmpty()
+    {
+        var result = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
+
+        Assert.Empty(result.Points);
+        Assert.Null(result.NowPercent);
+        Assert.Null(result.AveragePercent);
+        Assert.False(result.HasHistory);
+    }
+
+    [Fact]
     public async Task Changes_SplitCollateralIntoPriceYieldAndDeposits()
     {
         _lending.SetUpTwoDays();

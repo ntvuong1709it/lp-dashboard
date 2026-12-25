@@ -329,6 +329,25 @@ export interface HealthDto {
   backupEnabled: boolean;
 }
 
+/** One day of the net Aave rate, in percent per year of the debt. All null when the day could not be worked out. */
+export interface NetRatePointDto {
+  date: string;
+  loanPercent: number | null;
+  offsetPercent: number | null;
+  netPercent: number | null;
+}
+
+export interface NetRateHistoryDto {
+  /** From the balances and rates of the last sync; null without debt. */
+  nowPercent: number | null;
+  averagePercent: number | null;
+  lowestPercent: number | null;
+  highestPercent: number | null;
+  /** Some stored day has a rate, also outside the days shown. */
+  hasHistory: boolean;
+  points: NetRatePointDto[];
+}
+
 export interface DatabaseDto {
   /** Null when the size is not known (any database but SQLite). */
   sizeBytes: number | null;
