@@ -329,6 +329,11 @@ export interface HealthDto {
   backupEnabled: boolean;
 }
 
+export interface DatabaseDto {
+  /** Null when the size is not known (any database but SQLite). */
+  sizeBytes: number | null;
+}
+
 export interface SyncStatus {
   isRunning: boolean;
   isQueued: boolean;

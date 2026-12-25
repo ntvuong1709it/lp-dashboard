@@ -46,6 +46,19 @@ export function formatShare(value: number): string {
   return `${text}%`;
 }
 
+/** A file size the way Windows Explorer counts it (1 KB = 1,024 bytes). */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1023.95 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
+
 export function formatAmount(value: number | null | undefined): string {
   if (value == null) return "—";
   if (balancesHidden()) return maskedBalance;

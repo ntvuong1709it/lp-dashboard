@@ -109,7 +109,7 @@ Other things to know when hosting it publicly:
 
 ## Backups
 
-The database holds price history and position snapshots that cannot be rebuilt from chain data. Use **Addresses → Download database backup** or `GET /api/backup` (SQLite only, needs `Backup:Enabled=true`). Deleting the database file forces a full resync.
+The database holds price history and position snapshots that cannot be rebuilt from chain data. Use **Addresses → Download database backup** or `GET /api/backup` (SQLite only, needs `Backup:Enabled=true`). Deleting the database file forces a full resync. The same panel shows the database's size on disk (`GET /api/database`, including the write-ahead log).
 
 ## Development
 

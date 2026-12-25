@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { useAddAddress, useHealth, useSyncStatus } from "../api/client";
+import {
+  useAddAddress,
+  useDatabase,
+  useHealth,
+  useSyncStatus,
+} from "../api/client";
 import { AccountPanel } from "../components/AccountPanel";
 import { ResyncControls } from "../components/ResyncControls";
 import {
@@ -11,7 +16,7 @@ import {
 } from "../components/ui";
 import { ErrorText } from "../components/ui";
 import { SyncProgressDetails } from "../components/SyncProgress";
-import { formatDate, walletUrl } from "../lib/format";
+import { formatBytes, formatDate, walletUrl } from "../lib/format";
 import { useOwner } from "../lib/owner";
 
 function LabelCell({ address, label }: { address: string; label: string }) {
@@ -81,6 +86,7 @@ function LabelCell({ address, label }: { address: string; label: string }) {
 export function AddressesPage() {
   const { data: status } = useSyncStatus();
   const { data: health } = useHealth();
+  const { data: database } = useDatabase();
   const add = useAddAddress();
   const { addresses, selected, setOwner, removeAddress } = useOwner();
   const [address, setAddress] = useState("");
@@ -263,20 +269,30 @@ export function AddressesPage() {
 
       <AccountPanel />
 
-      {health?.backupEnabled && (
-        <Panel title="Backup">
-          <p className="mb-3 text-sm text-muted">
-            Download a copy of the database. Price history and position
-            snapshots cannot be rebuilt from chain data, so keep a backup
-            before upgrades.
-          </p>
-          <a
-            href="/api/backup"
-            download
-            className="inline-block rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-raised"
-          >
-            Download database backup
-          </a>
+      {(database?.sizeBytes != null || health?.backupEnabled) && (
+        <Panel title="Database">
+          {database?.sizeBytes != null && (
+            <dl className="text-sm">
+              <dt className="text-xs text-faint">Size on disk (SQLite)</dt>
+              <dd className="num">{formatBytes(database.sizeBytes)}</dd>
+            </dl>
+          )}
+          {health?.backupEnabled && (
+            <div className={database?.sizeBytes != null ? "mt-4" : ""}>
+              <p className="mb-3 text-sm text-muted">
+                Download a copy of the database. Price history and position
+                snapshots cannot be rebuilt from chain data, so keep a backup
+                before upgrades.
+              </p>
+              <a
+                href="/api/backup"
+                download
+                className="inline-block rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-raised"
+              >
+                Download database backup
+              </a>
+            </div>
+          )}
         </Panel>
       )}
     </div>

@@ -15,6 +15,7 @@ import type {
   CollateralHistoryDto,
   DailyCoverageDto,
   DailyEarningsDto,
+  DatabaseDto,
   EntryPlanDto,
   EntryPlanRequest,
   LoanDto,
@@ -167,6 +168,13 @@ export const useHealth = () =>
     queryKey: ["health"],
     queryFn: () => request<HealthDto>("/api/health"),
     refetchInterval: 60000,
+  });
+
+export const useDatabase = () =>
+  useQuery({
+    queryKey: ["database"],
+    queryFn: () => request<DatabaseDto>("/api/database"),
+    refetchInterval: 60_000,
   });
 
 /** Headline asset prices for the header; the server caches them for a minute. */
