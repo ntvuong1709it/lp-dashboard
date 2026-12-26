@@ -154,7 +154,9 @@ public sealed class BorrowIntegrationTests : IDisposable
         Assert.Equal(29.2m, Math.Round(all.LowestPercent!.Value, 6));
         Assert.Equal(29.2m, Math.Round(all.HighestPercent!.Value, 6));
         // Now: 6% on $10,000 less 1% on $20,000, as a share of the $10,000.
-        Assert.Equal(4m, Math.Round(all.NowPercent!.Value, 6));
+        Assert.Equal(4m, Math.Round(all.Now!.PercentOfDebt, 6));
+        Assert.Equal(400m, Math.Round(all.Now.NetUsd, 6));
+        Assert.Equal(10_000m, Math.Round(all.Now.NetWorthUsd, 6));
 
         var window = await QueryAsync(q => q.GetNetRateAsync([Owner], 1, default));
         Assert.Equal(all.Points, window.Points);
@@ -193,7 +195,7 @@ public sealed class BorrowIntegrationTests : IDisposable
         var recent = await QueryAsync(q => q.GetNetRateAsync([Owner], 90, default));
 
         Assert.Empty(recent.Points);
-        Assert.Null(recent.NowPercent);
+        Assert.Null(recent.Now);
         Assert.True(recent.HasHistory);
     }
 
@@ -258,7 +260,7 @@ public sealed class BorrowIntegrationTests : IDisposable
         var result = await QueryAsync(q => q.GetNetRateAsync([Owner], null, default));
 
         Assert.Empty(result.Points);
-        Assert.Null(result.NowPercent);
+        Assert.Null(result.Now);
         Assert.Null(result.AveragePercent);
         Assert.False(result.HasHistory);
     }

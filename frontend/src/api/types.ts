@@ -337,9 +337,25 @@ export interface NetRatePointDto {
   netPercent: number | null;
 }
 
+/**
+ * What the Aave loans cost per year at the balances and rates of the last sync. Without compounding and above zero when you pay,
+ * except aaveNetApyPercent, which is as Aave shows it: compounded, and below zero when you pay.
+ */
+export interface NetRateNowDto {
+  interestUsd: number;
+  yieldUsd: number;
+  netUsd: number;
+  debtUsd: number;
+  netWorthUsd: number;
+  percentOfDebt: number;
+  /** Null, like aaveNetApyPercent, when there is no net worth. */
+  percentOfNetWorth: number | null;
+  aaveNetApyPercent: number | null;
+}
+
 export interface NetRateHistoryDto {
-  /** From the balances and rates of the last sync; null without debt. */
-  nowPercent: number | null;
+  /** Null without debt or when a price is missing. */
+  now: NetRateNowDto | null;
   averagePercent: number | null;
   lowestPercent: number | null;
   highestPercent: number | null;

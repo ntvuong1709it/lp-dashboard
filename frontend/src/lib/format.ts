@@ -24,6 +24,14 @@ export function formatUsd(
   return `${sign}${text}`;
 }
 
+const usdWhole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+/** Whole dollars, for amounts where cents are noise. */
+export function formatUsdWhole(value: number): string {
+  if (balancesHidden()) return maskedBalance;
+  return usdWhole.format(Math.round(value) || 0);
+}
+
 export function formatPercent(
   value: number | null | undefined,
   signed = false,

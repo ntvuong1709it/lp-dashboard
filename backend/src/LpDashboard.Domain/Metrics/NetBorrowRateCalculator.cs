@@ -20,6 +20,28 @@ public sealed record NetRate(decimal LoanPercent, decimal OffsetPercent)
 /// <summary><see cref="Rate"/> is null when the day cannot be worked out.</summary>
 public sealed record NetRateDay(DateOnly Date, NetRate? Rate);
 
+/// <summary>One asset's current balances in USD and its yearly rates without compounding.</summary>
+public sealed record NetCostBalance(decimal SuppliedUsd, decimal BorrowedUsd, decimal SupplyAprPercent, decimal BorrowAprPercent);
+
+/// <summary>What the loans cost per year at the current balances and rates, in USD and without compounding.</summary>
+/// <param name="CompoundedNetUsd">The same net cost with each rate compounded over the year, which is how Aave quotes rates.</param>
+public sealed record NetBorrowCost(decimal SuppliedUsd, decimal DebtUsd, decimal InterestUsd, decimal YieldUsd, decimal CompoundedNetUsd)
+{
+    /// <summary>Below zero when the collateral earns more than the loan costs.</summary>
+    public decimal NetUsd => InterestUsd - YieldUsd;
+
+    /// <summary>The owner's own money on Aave.</summary>
+    public decimal NetWorthUsd => SuppliedUsd - DebtUsd;
+
+    public decimal PercentOfDebt => NetUsd / DebtUsd * 100m;
+
+    /// <summary>Null when nothing of the supply is left after the debt.</summary>
+    public decimal? PercentOfNetWorth => NetWorthUsd > 0 ? NetUsd / NetWorthUsd * 100m : null;
+
+    /// <summary>Aave's "Net APY": compounded, and from the owner's side, so a cost is below zero.</summary>
+    public decimal? AaveNetApyPercent => NetWorthUsd > 0 ? -CompoundedNetUsd / NetWorthUsd * 100m : null;
+}
+
 /// <summary>
 /// net rate = (interest - supply yield) / debt, per year. The two percentages are not subtracted directly: collateral and debt
 /// differ in size, so a percent earned on the one is not a percent paid on the other.
@@ -51,6 +73,23 @@ public static class NetBorrowRateCalculator
         var first = days.FindIndex(d => d.Rate is not null);
         return first < 0 ? [] : days.GetRange(first, days.FindLastIndex(d => d.Rate is not null) - first + 1);
     }
+
+    /// <summary>The yearly cost at the current balances and rates. Null without debt.</summary>
+    public static NetBorrowCost? Current(IReadOnlyCollection<NetCostBalance> balances)
+    {
+        var debt = balances.Sum(b => b.BorrowedUsd);
+        if (debt <= 0) return null;
+
+        return new NetBorrowCost(
+            balances.Sum(b => b.SuppliedUsd),
+            debt,
+            balances.Sum(b => b.BorrowedUsd * b.BorrowAprPercent / 100m),
+            balances.Sum(b => b.SuppliedUsd * b.SupplyAprPercent / 100m),
+            balances.Sum(b => b.BorrowedUsd * Compounded(b.BorrowAprPercent) - b.SuppliedUsd * Compounded(b.SupplyAprPercent)));
+    }
+
+    /// <summary>The yearly fraction after compounding. Aave compounds every second, which is continuous for all practical purposes.</summary>
+    private static decimal Compounded(decimal aprPercent) => (decimal)(Math.Exp((double)aprPercent / 100) - 1);
 
     /// <summary>Null without debt: there is nothing to express the cost against.</summary>
     public static NetRate? From(decimal debtUsd, decimal interestPerDayUsd, decimal yieldPerDayUsd) =>

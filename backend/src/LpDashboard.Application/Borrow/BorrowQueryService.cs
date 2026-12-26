@@ -258,17 +258,19 @@ public sealed class BorrowQueryService(
     private static bool IsKnown(LendingAccount account, DateOnly day) =>
         day <= account.HistoryThrough && (account.HistoryNote is not { Length: > 0 } || day > account.HistoryFrom);
 
-    private static decimal? NetRateNow(IReadOnlyList<LendingReserve> reserves, PriceBook book, DateOnly today)
+    private static NetRateNowDto? NetRateNow(IReadOnlyList<LendingReserve> reserves, PriceBook book, DateOnly today)
     {
-        decimal debt = 0, interest = 0, yield = 0;
+        var balances = new List<NetCostBalance>();
         foreach (var r in reserves.Where(r => r.SuppliedTokens > 0 || r.BorrowedTokens > 0))
         {
             if (book.At(r.PriceKey, today) is not { } price) return null;
-            debt += r.BorrowedTokens * price;
-            interest += r.BorrowedTokens * price * r.BorrowAprPercent / 100m / 365m;
-            yield += r.SuppliedTokens * price * r.SupplyAprPercent / 100m / 365m;
+            balances.Add(new NetCostBalance(r.SuppliedTokens * price, r.BorrowedTokens * price, r.SupplyAprPercent, r.BorrowAprPercent));
         }
-        return NetBorrowRateCalculator.From(debt, interest, yield)?.NetPercent;
+        return NetBorrowRateCalculator.Current(balances) is { } cost
+            ? new NetRateNowDto(
+                cost.InterestUsd, cost.YieldUsd, cost.NetUsd, cost.DebtUsd, cost.NetWorthUsd,
+                cost.PercentOfDebt, cost.PercentOfNetWorth, cost.AaveNetApyPercent)
+            : null;
     }
 
     private async Task<BorrowContext> LoadAsync(IReadOnlyCollection<string> owners, int days, TimeZoneInfo zone, CancellationToken ct)

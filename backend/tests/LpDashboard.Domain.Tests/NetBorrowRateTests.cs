@@ -109,4 +109,45 @@ public class NetBorrowRateTests
         Assert.Empty(Daily());
         Assert.Null(NetBorrowRateCalculator.From(0, 0, 5));
     }
+
+    [Fact]
+    public void Current_MatchesAavesNetApy()
+    {
+        // Read off Aave's dashboard on 2026-12-26, where it showed a net APY of -4.67%.
+        static decimal Apr(double apyPercent) => (decimal)(Math.Log(1 + apyPercent / 100) * 100);
+        var cost = NetBorrowRateCalculator.Current(
+        [
+            new NetCostBalance(16_994.72m, 0, 0, 0),
+            new NetCostBalance(142_750m, 0, Apr(1.42), 0),
+            new NetCostBalance(0, 101_050m, 0, Apr(4.72))
+        ])!;
+
+        Assert.Equal(-4.67m, Math.Round(cost.AaveNetApyPercent!.Value, 2));
+        Assert.Equal(2.62m, Math.Round(cost.PercentOfDebt, 2));
+        Assert.Equal(4.51m, Math.Round(cost.PercentOfNetWorth!.Value, 2));
+    }
+
+    [Fact]
+    public void Current_CollateralEarnsMore_IsACostBelowZeroAndAPositiveNetApy()
+    {
+        var cost = NetBorrowRateCalculator.Current([new NetCostBalance(10_000, 1_000, 3, 5)])!;
+
+        Assert.Equal(-250m, cost.NetUsd);
+        Assert.Equal(-25m, cost.PercentOfDebt);
+        Assert.True(cost.AaveNetApyPercent > 0);
+    }
+
+    [Fact]
+    public void Current_WithoutNetWorth_HasNoShareOfIt()
+    {
+        var cost = NetBorrowRateCalculator.Current([new NetCostBalance(1_000, 1_000, 1, 5)])!;
+
+        Assert.Equal(4m, cost.PercentOfDebt);
+        Assert.Null(cost.PercentOfNetWorth);
+        Assert.Null(cost.AaveNetApyPercent);
+    }
+
+    [Fact]
+    public void Current_WithoutDebt_IsNull() =>
+        Assert.Null(NetBorrowRateCalculator.Current([new NetCostBalance(1_000, 0, 1, 5)]));
 }

@@ -126,12 +126,27 @@ public sealed record DailyCoverageDto(
 public sealed record NetRatePointDto(DateOnly Date, decimal? LoanPercent, decimal? OffsetPercent, decimal? NetPercent);
 
 /// <summary>
+/// What the Aave loans cost per year at the balances and rates of the last sync. The USD figures and the first two percentages are
+/// without compounding, and above zero when the owner pays. <see cref="AaveNetApyPercent"/> is the figure Aave shows: compounded, and
+/// below zero when the owner pays. The percentages of net worth are null when there is no net worth.
+/// </summary>
+public sealed record NetRateNowDto(
+    decimal InterestUsd,
+    decimal YieldUsd,
+    decimal NetUsd,
+    decimal DebtUsd,
+    decimal NetWorthUsd,
+    decimal PercentOfDebt,
+    decimal? PercentOfNetWorth,
+    decimal? AaveNetApyPercent);
+
+/// <summary>
 /// What the Aave loans cost after the supply yield. Average, lowest and highest cover the days shown;
-/// <see cref="NowPercent"/> uses the balances and rates of the last sync. Null without debt.
+/// <see cref="Now"/> is null without debt or when a price is missing.
 /// <see cref="HasHistory"/> says whether any stored day has a rate, also outside the days shown.
 /// </summary>
 public sealed record NetRateHistoryDto(
-    decimal? NowPercent,
+    NetRateNowDto? Now,
     decimal? AveragePercent,
     decimal? LowestPercent,
     decimal? HighestPercent,
